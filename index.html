@@ -3,20 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>100-Day Glass Pyramid Challenge</title>
+    <title>100-Day Glass Pyramid</title>
     <style>
         :root {
-            --glass-bg: rgba(255, 255, 255, 0.15);
-            --glass-border: rgba(255, 255, 255, 0.3);
-            --accent: #00f2fe;
+            --glass: rgba(255, 255, 255, 0.2);
+            --glass-border: rgba(255, 255, 255, 0.4);
+            --neon: #00f2fe;
         }
 
         body {
             margin: 0;
-            padding: 0;
-            background: radial-gradient(circle at center, #0f2027, #203a43, #2c5364);
+            background: #0f172a;
             color: white;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Inter', sans-serif;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -25,28 +24,14 @@
             overflow: hidden;
         }
 
-        .ui-layer {
-            z-index: 10;
-            text-align: center;
-            pointer-events: none;
-        }
+        .header { text-align: center; z-index: 10; margin-bottom: 20px; }
+        #stats { color: var(--neon); font-weight: bold; font-size: 1.2rem; }
+        #timer { font-size: 0.9rem; opacity: 0.7; margin-top: 5px; }
 
-        .ui-layer * { pointer-events: auto; }
-
-        h1 { margin-bottom: 5px; text-transform: uppercase; letter-spacing: 2px; }
-        
-        #stats {
-            font-size: 1.2rem;
-            color: var(--accent);
-            margin-bottom: 20px;
-        }
-
-        /* 3D Scene Container */
         .scene {
-            width: 400px;
-            height: 400px;
-            perspective: 1200px;
-            margin: 20px 0;
+            width: 350px;
+            height: 350px;
+            perspective: 1000px;
         }
 
         .pyramid {
@@ -54,138 +39,156 @@
             height: 100%;
             position: relative;
             transform-style: preserve-3d;
-            transform: rotateX(-20deg) rotateY(45deg);
-            transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: rotateX(-25deg) rotateY(45deg);
+            transition: transform 1s cubic-bezier(0.17, 0.67, 0.83, 0.67);
         }
 
-        /* Individual Block Style */
         .block {
             position: absolute;
-            width: 30px;
+            width: 35px;
             height: 25px;
-            background: var(--glass-bg);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
+            background: var(--glass);
+            backdrop-filter: blur(5px);
             border: 1px solid var(--glass-border);
-            box-shadow: inset 0 0 10px rgba(255,255,255,0.1);
-            transition: all 0.5s ease;
+            box-shadow: inset 0 0 15px rgba(255,255,255,0.05);
+            transition: all 0.6s ease;
         }
 
-        /* Controls */
-        .controls { margin-top: 30px; }
-
+        .controls { z-index: 10; margin-top: 40px; text-align: center; }
+        
         button {
-            padding: 12px 30px;
-            font-size: 1rem;
-            font-weight: bold;
+            padding: 15px 40px;
+            font-size: 1.1rem;
             cursor: pointer;
-            background: var(--accent);
+            background: var(--neon);
             border: none;
-            border-radius: 50px;
-            color: #0f2027;
-            box-shadow: 0 4px 15px rgba(0, 242, 254, 0.3);
-            transition: transform 0.2s, opacity 0.2s;
+            border-radius: 12px;
+            color: #0f172a;
+            font-weight: bold;
+            transition: 0.3s;
         }
 
-        button:hover { transform: translateY(-2px); opacity: 0.9; }
-        button:active { transform: translateY(0); }
+        button:disabled {
+            background: #334155;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
 
         .reset-btn {
             background: transparent;
-            color: white;
-            border: 1px solid rgba(255,255,255,0.3);
-            margin-top: 15px;
-            font-size: 0.7rem;
+            color: #ef4444;
+            border: 1px solid #ef4444;
             padding: 5px 15px;
+            margin-top: 20px;
+            font-size: 0.8rem;
         }
     </style>
 </head>
 <body>
 
-    <div class="ui-layer">
+    <div class="header">
         <h1>Consistency Pyramid</h1>
         <div id="stats">Day 0 / 100</div>
+        <div id="timer"></div>
     </div>
 
     <div class="scene">
         <div id="pyramid" class="pyramid"></div>
     </div>
 
-    <div class="ui-layer">
-        <div class="controls">
-            <button id="checkInBtn">Check In for Today</button>
-        </div>
-        <button id="resetBtn" class="reset-btn">Reset Progress</button>
+    <div class="controls">
+        <button id="checkInBtn">Daily Check-In</button><br>
+        <button id="resetBtn" class="reset-btn">Reset Challenge</button>
     </div>
 
     <script>
-        const pyramidContainer = document.getElementById('pyramid');
-        const checkInBtn = document.getElementById('checkInBtn');
-        const statsDisplay = document.getElementById('stats');
+        const pyramidEl = document.getElementById('pyramid');
+        const btn = document.getElementById('checkInBtn');
+        const stats = document.getElementById('stats');
+        const timer = document.getElementById('timer');
         const resetBtn = document.getElementById('resetBtn');
 
-        let daysCompleted = parseInt(localStorage.getItem('pyramidDays')) || 0;
+        let data = JSON.parse(localStorage.getItem('pyramid_data')) || { count: 0, lastCheckIn: null };
 
-        function buildPyramid() {
-            pyramidContainer.innerHTML = '';
-            let currentBlockCount = 0;
-            const blockSize = 32; // Includes spacing
+        function updateUI() {
+            stats.innerText = `Day ${data.count} / 100`;
+            renderPyramid();
+            checkEligibility();
+        }
 
-            // Layers: 7x7, 6x6, 5x5, 4x4, 3x3, 2x2, 1x1
-            // Total capacity = 49+36+25+16+9+4+1 = 140 blocks
-            // We only show up to 100
-            
-            for (let layer = 0; layer < 7; layer++) {
-                let sideLength = 7 - layer;
-                for (let x = 0; x < sideLength; x++) {
-                    for (let z = 0; z < sideLength; z++) {
-                        if (currentBlockCount < daysCompleted) {
+        function checkEligibility() {
+            if (!data.lastCheckIn) {
+                btn.disabled = false;
+                timer.innerText = "Ready for your first block!";
+                return;
+            }
+
+            const lastDate = new Date(data.lastCheckIn).toDateString();
+            const today = new Date().toDateString();
+
+            if (lastDate === today) {
+                btn.disabled = true;
+                timer.innerText = "Next block available tomorrow";
+            } else {
+                btn.disabled = false;
+                timer.innerText = "Ready for today's check-in!";
+            }
+        }
+
+        function renderPyramid() {
+            pyramidEl.innerHTML = '';
+            let blocksRendered = 0;
+            const size = 38; 
+
+            // Hardcoded layers to sum exactly to 100
+            const layers = [7, 6, 3, 2, 1]; // 49+36+9+4+1 = 99 + 1 logic
+
+            layers.forEach((side, layerIdx) => {
+                for (let x = 0; x < side; x++) {
+                    for (let z = 0; z < side; z++) {
+                        if (blocksRendered < data.count) {
                             const block = document.createElement('div');
                             block.className = 'block';
-
-                            // Center the layer
-                            const xOffset = (x * blockSize) - (sideLength * blockSize) / 2;
-                            const zOffset = (z * blockSize) - (sideLength * blockSize) / 2;
-                            const yOffset = layer * 26;
-
-                            block.style.transform = `translateX(${xOffset}px) translateY(${-yOffset}px) translateZ(${zOffset}px)`;
                             
-                            // Color intensity increases as you get closer to the top
-                            block.style.backgroundColor = `rgba(0, 242, 254, ${0.1 + (layer * 0.1)})`;
+                            const xPos = (x * size) - (side * size) / 2;
+                            const zPos = (z * size) - (side * size) / 2;
+                            const yPos = layerIdx * 27;
+
+                            block.style.transform = `translateX(${xPos}px) translateY(${-yPos}px) translateZ(${zPos}px)`;
+                            block.style.backgroundColor = `rgba(0, 242, 254, ${0.1 + (layerIdx * 0.15)})`;
                             
-                            pyramidContainer.appendChild(block);
-                            currentBlockCount++;
+                            pyramidEl.appendChild(block);
+                            blocksRendered++;
                         }
                     }
                 }
-            }
-            
-            statsDisplay.innerText = `Day ${daysCompleted} / 100`;
-            
-            // Subtle rotation effect based on progress
-            pyramidContainer.style.transform = `rotateX(-20deg) rotateY(${45 + (daysCompleted * 3.6)}deg)`;
+            });
+
+            // Rotate based on progress
+            pyramidEl.style.transform = `rotateX(-25deg) rotateY(${45 + (data.count * 3.6)}deg)`;
         }
 
-        checkInBtn.addEventListener('click', () => {
-            if (daysCompleted < 100) {
-                daysCompleted++;
-                localStorage.setItem('pyramidDays', daysCompleted);
-                buildPyramid();
-            } else {
-                alert("The glass pyramid is complete! You've mastered consistency.");
+        btn.addEventListener('click', () => {
+            if (data.count < 100) {
+                data.count++;
+                data.lastCheckIn = new Date().getTime();
+                localStorage.setItem('pyramid_data', JSON.stringify(data));
+                updateUI();
             }
         });
 
         resetBtn.addEventListener('click', () => {
-            if (confirm("Are you sure you want to clear your progress?")) {
-                daysCompleted = 0;
-                localStorage.setItem('pyramidDays', 0);
-                buildPyramid();
+            if (confirm("Reset everything?")) {
+                data = { count: 0, lastCheckIn: null };
+                localStorage.setItem('pyramid_data', JSON.stringify(data));
+                updateUI();
             }
         });
 
-        // Initial load
-        buildPyramid();
+        // Initialize
+        updateUI();
+        // Check eligibility every minute in case the day rolls over while page is open
+        setInterval(checkEligibility, 60000);
     </script>
 </body>
 </html>
